@@ -461,7 +461,7 @@
 
   // ── Snippet ───────────────────────────────────────────────────────────────
   function updateSnippet(cfg) {
-    const origin = location.origin;
+    const origin = location.origin + location.pathname.replace(/\/[^/]*$/, '');
     document.getElementById("sdk-snippet").textContent =
 `<!-- Telemetry SDK — coller avant </body> -->
 <script src="${origin}/sdk.js"><\/script>
