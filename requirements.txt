@@ -1,0 +1,1 @@
+# TelemetryCore — stdlib Python uniquement, aucune dépendance externe
