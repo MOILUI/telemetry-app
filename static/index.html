@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>TelemetryCore Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:      #0d1117;
+    --surface: #161b22;
+    --card:    #1c2128;
+    --border:  #30363d;
+    --accent:  #58a6ff;
+    --green:   #3fb950;
+    --yellow:  #d29922;
+    --red:     #f85149;
+    --text:    #e6edf3;
+    --muted:   #8b949e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo { font-size: 16px; font-weight: 700; color: var(--accent); }
+  .logo span { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+    display: inline-block; margin-right: 6px;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── Navigation tabs ── */
+  .tabs {
+    display: flex;
+    overflow-x: auto;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 10px 16px;
+    white-space: nowrap;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    font-size: 13px;
+    transition: all .2s;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab:hover  { color: var(--text); }
+
+  /* ── Période filter ── */
+  .period-bar {
+    display: flex;
+    gap: 6px;
+    padding: 10px 16px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+  .period-btn {
+    padding: 4px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .period-btn.active { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
+
+  /* ── Main ── */
+  main { padding: 16px; max-width: 700px; margin: 0 auto; }
+
+  /* ── KPI cards ── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .kpi-value { font-size: 26px; font-weight: 700; margin: 4px 0 2px; }
+  .kpi-change { font-size: 11px; }
+  .kpi-change.up   { color: var(--green); }
+  .kpi-change.down { color: var(--red); }
+  .kpi-change.neu  { color: var(--muted); }
+
+  /* ── Charts ── */
+  .chart-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .chart-title {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: var(--text);
+  }
+  .chart-subtitle { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+  canvas { max-height: 180px; }
+
+  /* ── Barres horizontales ── */
+  .bar-list { display: flex; flex-direction: column; gap: 8px; }
+  .bar-item { }
+  .bar-label { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 12px; }
+  .bar-track { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .bar-fill  { height: 100%; background: var(--accent); border-radius: 3px; transition: width .6s ease; }
+
+  /* ── Tables ── */
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .data-table th { color: var(--muted); font-weight: 500; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .data-table td { padding: 8px; border-bottom: 1px solid rgba(48,54,61,.5); }
+  .data-table tr:last-child td { border-bottom: none; }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .badge-red    { background: rgba(248,81,73,.15); color: var(--red); }
+  .badge-green  { background: rgba(63,185,80,.15); color: var(--green); }
+  .badge-yellow { background: rgba(210,153,34,.15); color: var(--yellow); }
+  .badge-blue   { background: rgba(88,166,255,.15); color: var(--accent); }
+
+  /* ── Sections cachées ── */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ── Loading spinner ── */
+  .loading {
+    display: flex; align-items: center; justify-content: center;
+    height: 120px; color: var(--muted); font-size: 13px;
+  }
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    margin-right: 10px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Error box ── */
+  .error-box {
+    background: rgba(248,81,73,.1);
+    border: 1px solid rgba(248,81,73,.3);
+    border-radius: 8px;
+    padding: 12px 16px;
+    color: var(--red);
+    font-size: 12px;
+    margin-bottom: 14px;
+  }
+
+  /* ── Retention ── */
+  .retention-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ret-cell {
+    flex: 1; min-width: 60px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .ret-day   { font-size: 11px; color: var(--muted); }
+  .ret-pct   { font-size: 20px; font-weight: 700; margin: 4px 0; }
+  .ret-bar   { height: 4px; background: var(--border); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  .ret-bar-fill { height: 100%; background: var(--green); border-radius: 2px; }
+
+  /* ── Refresh btn ── */
+  .refresh-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .refresh-btn:hover { color: var(--text); border-color: var(--text); }
+
+  /* ── Metrics grid ── */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .metric-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .metric-name { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .metric-avg  { font-size: 22px; font-weight: 700; }
+  .metric-unit { font-size: 11px; color: var(--muted); }
+  .metric-range { font-size: 11px; color: var(--muted); margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    TelemetryCore
+    <span id="connStatus">● Connexion…</span>
+  </div>
+  <button class="refresh-btn" onclick="refreshAll()">↻ Actualiser</button>
+</header>
+
+<nav class="tabs">
+  <div class="tab active" data-page="overview"    onclick="switchPage(this)">Vue d'ensemble</div>
+  <div class="tab"        data-page="events"      onclick="switchPage(this)">Événements</div>
+  <div class="tab"        data-page="performance" onclick="switchPage(this)">Performance</div>
+  <div class="tab"        data-page="errors"      onclick="switchPage(this)">Erreurs</div>
+  <div class="tab"        data-page="devices"     onclick="switchPage(this)">Appareils</div>
+  <div class="tab"        data-page="retention"   onclick="switchPage(this)">Rétention</div>
+</nav>
+
+<div class="period-bar">
+  <button class="period-btn" data-days="1"  onclick="setPeriod(this)">24h</button>
+  <button class="period-btn active" data-days="7"  onclick="setPeriod(this)">7j</button>
+  <button class="period-btn" data-days="14" onclick="setPeriod(this)">14j</button>
+  <button class="period-btn" data-days="30" onclick="setPeriod(this)">30j</button>
+</div>
+
+<main>
+
+<!-- ══ OVERVIEW ══════════════════════════════════════════════════════════ -->
+<div class="page active" id="page-overview">
+  <div class="kpi-grid" id="kpi-grid">
+    <div class="loading"><div class="spinner"></div> Chargement…</div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">Événements / jour</div>
+    <canvas id="chart-daily"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">Plateformes</div>
+    <canvas id="chart-platforms"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">Top événements</div>
+    <div class="bar-list" id="top-events-list"></div>
+  </div>
+</div>
+
+<!-- ══ EVENTS ════════════════════════════════════════════════════════════ -->
+<div class="page" id="page-events">
+  <div class="chart-card">
+    <div class="chart-title">Tous les événements</div>
+    <div id="events-table-container">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PERFORMANCE ═══════════════════════════════════════════════════════ -->
+<div class="page" id="page-performance">
+  <div class="metrics-grid" id="metrics-grid">
+    <div class="loading"><div class="spinner"></div></div>
+  </div>
+</div>
+
+<!-- ══ ERRORS ════════════════════════════════════════════════════════════ -->
+<div class="page" id="page-errors">
+  <div class="chart-card">
+    <div class="chart-title">Erreurs par type</div>
+    <canvas id="chart-errors"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">Erreurs récentes</div>
+    <div id="errors-recent-container">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ DEVICES ═══════════════════════════════════════════════════════════ -->
+<div class="page" id="page-devices">
+  <div class="chart-card">
+    <div class="chart-title">Pays</div>
+    <div class="bar-list" id="countries-list"></div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">Versions OS</div>
+    <div class="bar-list" id="os-list"></div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">Versions application</div>
+    <div class="bar-list" id="appver-list"></div>
+  </div>
+</div>
+
+<!-- ══ RETENTION ═════════════════════════════════════════════════════════ -->
+<div class="page" id="page-retention">
+  <div class="chart-card">
+    <div class="chart-title">Rétention utilisateurs</div>
+    <div class="chart-subtitle" id="retention-base"></div>
+    <div class="retention-grid" id="retention-grid">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<script>
+const API = "";  // Même origine — changer si hébergé ailleurs
+let currentDays = 7;
+let charts = {};
+
+// ── Utils ───────────────────────────────────────────────────────────────
+const since = () => (Date.now()/1000 - currentDays*86400);
+const fmt   = n => n >= 1e6 ? (n/1e6).toFixed(1)+"M"
+                 : n >= 1e3 ? (n/1e3).toFixed(1)+"K"
+                 : String(n);
+
+async function apiFetch(path) {
+    const r = await fetch(`${API}${path}&since=${since()}`);
+    if (!r.ok) throw new Error(r.statusText);
+    return r.json();
+}
+
+// ── Navigation ──────────────────────────────────────────────────────────
+function switchPage(el) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+    el.classList.add("active");
+    document.getElementById(`page-${el.dataset.page}`).classList.add("active");
+    loadPage(el.dataset.page);
+}
+
+function setPeriod(el) {
+    document.querySelectorAll(".period-btn").forEach(b => b.classList.remove("active"));
+    el.classList.add("active");
+    currentDays = parseInt(el.dataset.days);
+    refreshAll();
+}
+
+function refreshAll() {
+    const active = document.querySelector(".tab.active").dataset.page;
+    loadPage(active);
+}
+
+// ── Charts helper ───────────────────────────────────────────────────────
+function makeChart(id, type, data, options={}) {
+    if (charts[id]) charts[id].destroy();
+    const ctx = document.getElementById(id);
+    if (!ctx) return;
+    charts[id] = new Chart(ctx, {
+        type,
+        data,
+        options: {
+            responsive: true,
+            plugins: { legend: { labels: { color: "#8b949e", font: { size: 11 } } } },
+            scales: type !== "doughnut" ? {
+                x: { ticks: { color:"#8b949e", font:{size:10} }, grid:{color:"#21262d"} },
+                y: { ticks: { color:"#8b949e", font:{size:10} }, grid:{color:"#21262d"} },
+            } : {},
+            ...options
+        }
+    });
+}
+
+// ── OVERVIEW ────────────────────────────────────────────────────────────
+async function loadOverview() {
+    try {
+        const d = await apiFetch("/api/stats/overview?x=1");
+        // KPIs
+        document.getElementById("kpi-grid").innerHTML = `
+            <div class="kpi">
+                <div class="kpi-label">Événements</div>
+                <div class="kpi-value">${fmt(d.total_events)}</div>
+                <div class="kpi-change up">↑ ${currentDays}j</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Sessions</div>
+                <div class="kpi-value">${fmt(d.total_sessions)}</div>
+                <div class="kpi-change up">↑ actives</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Appareils uniques</div>
+                <div class="kpi-value">${fmt(d.unique_devices)}</div>
+                <div class="kpi-change neu">appareils</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Durée moy. session</div>
+                <div class="kpi-value">${Math.floor(d.avg_session_s/60)}m${Math.round(d.avg_session_s%60)}s</div>
+                <div class="kpi-change ${d.total_errors>0?"down":"green"}">${d.total_errors} erreurs</div>
+            </div>
+        `;
+        // Daily chart
+        makeChart("chart-daily", "line", {
+            labels: d.daily_trend.map(t => t.label),
+            datasets: [{
+                label: "Événements",
+                data:  d.daily_trend.map(t => t.count),
+                borderColor: "#58a6ff",
+                backgroundColor: "rgba(88,166,255,.1)",
+                fill: true,
+                tension: .4,
+                pointRadius: 3,
+            }]
+        });
+        // Platforms doughnut
+        makeChart("chart-platforms", "doughnut", {
+            labels: d.platforms.map(p => p.name),
+            datasets: [{
+                data: d.platforms.map(p => p.devices),
+                backgroundColor: ["#58a6ff","#3fb950","#d29922","#f85149","#bc8cff"],
+                borderWidth: 0,
+            }]
+        }, { plugins: { legend: { position: "right", labels: { color: "#8b949e", font:{size:11} } } } });
+        // Top events bars
+        if (d.top_events.length) {
+            const max = d.top_events[0].count;
+            document.getElementById("top-events-list").innerHTML = d.top_events.map(e => `
+                <div class="bar-item">
+                    <div class="bar-label">
+                        <span>${e.name}</span>
+                        <span style="color:var(--muted)">${fmt(e.count)}</span>
+                    </div>
+                    <div class="bar-track">
+                        <div class="bar-fill" style="width:${Math.round(e.count/max*100)}%"></div>
+                    </div>
+                </div>
+            `).join("");
+        }
+    } catch(err) {
+        document.getElementById("kpi-grid").innerHTML =
+            `<div class="error-box" style="grid-column:1/-1">⚠️ Serveur inaccessible — lancez <code>python telemetry_server.py</code></div>`;
+    }
+}
+
+// ── EVENTS ──────────────────────────────────────────────────────────────
+async function loadEvents() {
+    const c = document.getElementById("events-table-container");
+    c.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+    try {
+        const rows = await apiFetch("/api/stats/events?x=1");
+        const typeColor = t =>
+            t==="screen_view" ? "badge-blue" :
+            t==="user_action" ? "badge-green" : "badge-yellow";
+        c.innerHTML = `
+            <table class="data-table">
+                <thead><tr>
+                    <th>Nom</th><th>Type</th><th>Total</th><th>Dernier vu</th>
+                </tr></thead>
+                <tbody>
+                ${rows.map(r => `
+                    <tr>
+                        <td>${r.name}</td>
+                        <td><span class="badge ${typeColor(r.type)}">${r.type}</span></td>
+                        <td>${fmt(r.count)}</td>
+                        <td>${r.last_seen}</td>
+                    </tr>
+                `).join("")}
+                </tbody>
+            </table>
+        `;
+    } catch { c.innerHTML = `<div class="error-box">⚠️ Données indisponibles</div>`; }
+}
+
+// ── PERFORMANCE ─────────────────────────────────────────────────────────
+async function loadPerformance() {
+    const g = document.getElementById("metrics-grid");
+    g.innerHTML = `<div class="loading" style="grid-column:1/-1"><div class="spinner"></div></div>`;
+    try {
+        const rows = await apiFetch("/api/stats/metrics?x=1");
+        if (!rows.length) { g.innerHTML = `<div class="error-box" style="grid-column:1/-1">Pas de métriques</div>`; return; }
+        const unitIcon = u =>
+            u==="ms" ? "⏱" : u==="fps" ? "🎞" : u==="MB" ? "💾" : u==="%" ? "📊" : "📈";
+        g.innerHTML = rows.map(r => `
+            <div class="metric-card">
+                <div class="metric-name">${unitIcon(r.unit)} ${r.name.replace(/_/g," ")}</div>
+                <div>
+                    <span class="metric-avg">${r.avg}</span>
+                    <span class="metric-unit">${r.unit}</span>
+                </div>
+                <div class="metric-range">min ${r.min} · max ${r.max} · ${fmt(r.samples)} mesures</div>
+            </div>
+        `).join("");
+    } catch { g.innerHTML = `<div class="error-box" style="grid-column:1/-1">⚠️ Données indisponibles</div>`; }
+}
+
+// ── ERRORS ──────────────────────────────────────────────────────────────
+async function loadErrors() {
+    const c = document.getElementById("errors-recent-container");
+    c.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+    try {
+        const d = await apiFetch("/api/stats/errors?x=1");
+        makeChart("chart-errors", "bar", {
+            labels: d.summary.map(e => e.type),
+            datasets: [{
+                label: "Occurrences",
+                data:  d.summary.map(e => e.count),
+                backgroundColor: "rgba(248,81,73,.6)",
+                borderColor: "#f85149",
+                borderWidth: 1,
+            }]
+        });
+        c.innerHTML = `
+            <table class="data-table">
+                <thead><tr><th>Type</th><th>Message</th><th>Écran</th><th>Date</th></tr></thead>
+                <tbody>
+                ${d.recent.map(r => `
+                    <tr>
+                        <td><span class="badge badge-red">${r.type}</span></td>
+                        <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.message}</td>
+                        <td>${r.screen}</td>
+                        <td>${r.ts}</td>
+                    </tr>
+                `).join("")}
+                </tbody>
+            </table>
+        `;
+    } catch { c.innerHTML = `<div class="error-box">⚠️ Données indisponibles</div>`; }
+}
+
+// ── DEVICES ─────────────────────────────────────────────────────────────
+async function loadDevices() {
+    try {
+        const d = await apiFetch("/api/stats/devices?x=1");
+        const renderBars = (items, containerId, labelKey="name", valKey="devices") => {
+            const max = Math.max(...items.map(i => i[valKey]), 1);
+            document.getElementById(containerId).innerHTML = items.map(i => `
+                <div class="bar-item">
+                    <div class="bar-label">
+                        <span>${i[labelKey]}</span>
+                        <span style="color:var(--muted)">${fmt(i[valKey])}</span>
+                    </div>
+                    <div class="bar-track">
+                        <div class="bar-fill" style="width:${Math.round(i[valKey]/max*100)}%"></div>
+                    </div>
+                </div>
+            `).join("");
+        };
+        renderBars(d.countries,    "countries-list");
+        renderBars(d.os_versions,  "os-list");
+        renderBars(d.app_versions, "appver-list");
+    } catch {}
+}
+
+// ── RETENTION ───────────────────────────────────────────────────────────
+async function loadRetention() {
+    const g = document.getElementById("retention-grid");
+    g.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+    try {
+        const d = await apiFetch("/api/stats/retention?x=1");
+        document.getElementById("retention-base").textContent =
+            `Cohorte de base : ${fmt(d.base_users)} utilisateurs`;
+        g.innerHTML = d.retention.map(r => `
+            <div class="ret-cell">
+                <div class="ret-day">${r.day}</div>
+                <div class="ret-pct" style="color:${r.pct>=40?"var(--green)":r.pct>=20?"var(--yellow)":"var(--red)"}">${r.pct}%</div>
+                <div class="ret-bar"><div class="ret-bar-fill" style="width:${r.pct}%"></div></div>
+            </div>
+        `).join("");
+    } catch { g.innerHTML = `<div class="error-box">⚠️ Données indisponibles</div>`; }
+}
+
+// ── Chargement par page ──────────────────────────────────────────────────
+function loadPage(name) {
+    ({ overview: loadOverview, events: loadEvents, performance: loadPerformance,
+       errors: loadErrors, devices: loadDevices, retention: loadRetention }[name] || (() => {}))();
+}
+
+// ── Statut de connexion ──────────────────────────────────────────────────
+async function checkHealth() {
+    try {
+        const r = await fetch("/api/health");
+        if (r.ok) {
+            document.getElementById("connStatus").innerHTML = '● En ligne';
+            document.getElementById("connStatus").style.color = "#3fb950";
+        }
+    } catch {
+        document.getElementById("connStatus").innerHTML = '● Hors ligne';
+        document.getElementById("connStatus").style.color = "#f85149";
+    }
+}
+
+// ── Init ─────────────────────────────────────────────────────────────────
+checkHealth();
+loadOverview();
+setInterval(checkHealth, 30000);
+setInterval(() => {
+    const active = document.querySelector(".tab.active")?.dataset.page;
+    if (active) loadPage(active);
+}, 30000);
+</script>
+</body>
+</html>
