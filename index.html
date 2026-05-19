@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telemetry Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117; --surface: #1a1d27; --border: #2a2d3e;
+    --accent: #6c63ff; --accent2: #00d4aa; --danger: #ff4f4f;
+    --warn: #ffb347; --text: #e2e8f0; --muted: #8892a4;
+    --card-r: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ── Layout ── */
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: .5px; }
+  header h1 span { color: var(--accent); }
+  .badge { background: var(--accent); color: #fff; font-size: .65rem; padding: 2px 7px; border-radius: 20px; font-weight: 600; }
+  #live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 6px var(--accent2); margin-left: auto; animation: pulse 1.8s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  #app-selector { background: var(--border); border: none; color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: .85rem; cursor: pointer; }
+
+  main { max-width: 1400px; margin: 0 auto; padding: 24px 20px; }
+
+  /* ── Config panel ── */
+  #config-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-r); padding: 28px; margin-bottom: 28px; }
+  #config-panel h2 { font-size: 1rem; margin-bottom: 16px; color: var(--accent); }
+  .config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap: 12px; }
+  .field label { display: block; font-size: .75rem; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .5px; }
+  .field input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 9px 12px; border-radius: 7px; font-size: .88rem; transition: border-color .2s; }
+  .field input:focus { outline: none; border-color: var(--accent); }
+  .btn { background: var(--accent); color: #fff; border: none; padding: 10px 22px; border-radius: 7px; font-size: .9rem; font-weight: 600; cursor: pointer; transition: opacity .2s; margin-top: 16px; }
+  .btn:hover { opacity: .85; }
+  .btn-sm { padding: 6px 14px; font-size: .8rem; margin-top: 0; }
+  .btn-danger { background: var(--danger); }
+
+  /* ── KPI cards ── */
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); gap: 16px; margin-bottom: 24px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-r); padding: 20px; }
+  .kpi-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+  .kpi-value { font-size: 2rem; font-weight: 700; line-height: 1; }
+  .kpi-sub { font-size: .75rem; color: var(--muted); margin-top: 4px; }
+  .kpi-value.green { color: var(--accent2); }
+  .kpi-value.red { color: var(--danger); }
+  .kpi-value.yellow { color: var(--warn); }
+
+  /* ── Charts ── */
+  .charts-row { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 24px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-r); padding: 20px; }
+  .card h3 { font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 16px; }
+  canvas { max-height: 220px; }
+
+  /* ── Events table ── */
+  .table-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-r); overflow: hidden; margin-bottom: 24px; }
+  .table-header { padding: 16px 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+  .table-header h3 { font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .filter-btns { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+  .fbtn { background: var(--bg); border: 1px solid var(--border); color: var(--muted); padding: 4px 12px; border-radius: 20px; font-size: .75rem; cursor: pointer; transition: all .2s; }
+  .fbtn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  table { width: 100%; border-collapse: collapse; }
+  th { padding: 10px 16px; text-align: left; font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; border-bottom: 1px solid var(--border); font-weight: 600; }
+  td { padding: 11px 16px; font-size: .82rem; border-bottom: 1px solid rgba(255,255,255,.04); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.025); }
+  .type-badge { padding: 2px 8px; border-radius: 20px; font-size: .7rem; font-weight: 600; }
+  .t-page_view { background: rgba(108,99,255,.2); color: var(--accent); }
+  .t-event { background: rgba(0,212,170,.15); color: var(--accent2); }
+  .t-error { background: rgba(255,79,79,.15); color: var(--danger); }
+  .t-perf { background: rgba(255,179,71,.15); color: var(--warn); }
+  .t-page_exit { background: rgba(255,255,255,.08); color: var(--muted); }
+  .url-cell { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }
+  #empty-state { text-align: center; padding: 48px; color: var(--muted); }
+
+  /* ── Errors panel ── */
+  .errors-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+  .error-item { background: rgba(255,79,79,.07); border: 1px solid rgba(255,79,79,.2); border-radius: 8px; padding: 14px; }
+  .error-msg { font-size: .83rem; font-weight: 600; margin-bottom: 6px; word-break: break-word; }
+  .error-meta { font-size: .72rem; color: var(--muted); }
+
+  /* ── Perf panel ── */
+  .perf-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); gap: 12px; margin-bottom: 24px; }
+  .perf-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-r); padding: 16px; text-align: center; }
+  .perf-label { font-size: .72rem; color: var(--muted); margin-bottom: 8px; }
+  .perf-value { font-size: 1.6rem; font-weight: 700; }
+  .good { color: var(--accent2); }
+  .needs-improvement { color: var(--warn); }
+  .poor { color: var(--danger); }
+
+  /* ── SDK snippet ── */
+  #snippet-toggle { background: none; border: 1px solid var(--border); color: var(--muted); padding: 6px 14px; border-radius: 6px; font-size: .8rem; cursor: pointer; }
+  #snippet-toggle:hover { border-color: var(--accent); color: var(--accent); }
+  #snippet-box { display: none; margin-top: 16px; }
+  pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; font-size: .78rem; overflow-x: auto; color: #a8daff; line-height: 1.6; }
+  .copy-btn { background: var(--border); color: var(--text); border: none; padding: 5px 12px; border-radius: 5px; font-size: .75rem; cursor: pointer; margin-top: 8px; }
+  .copy-btn:hover { background: var(--accent); }
+
+  #loading { display: flex; align-items: center; justify-content: center; height: 80px; color: var(--muted); font-size: .9rem; gap: 8px; }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 700px) {
+    .charts-row, .errors-grid { grid-template-columns: 1fr; }
+    .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="width:28px;height:28px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1rem;">📡</div>
+  <h1>Tele<span>metry</span></h1>
+  <span class="badge">LIVE</span>
+  <select id="app-selector" style="margin-left:16px"><option value="">Toutes les apps</option></select>
+  <div id="live-dot" title="Connexion temps réel"></div>
+</header>
+
+<main>
+
+  <!-- CONFIG PANEL -->
+  <div id="config-panel">
+    <h2>⚙️ Configuration Firebase</h2>
+    <div class="config-grid">
+      <div class="field"><label>API Key</label><input id="cfg-apiKey" placeholder="AIza..." /></div>
+      <div class="field"><label>Auth Domain</label><input id="cfg-authDomain" placeholder="projet.firebaseapp.com" /></div>
+      <div class="field"><label>Project ID</label><input id="cfg-projectId" placeholder="mon-projet" /></div>
+      <div class="field"><label>App ID</label><input id="cfg-appId" placeholder="1:xxx:web:yyy" /></div>
+    </div>
+    <button class="btn" onclick="connectFirebase()">🔌 Connecter</button>
+    <span id="conn-status" style="margin-left:12px;font-size:.82rem;color:var(--muted)"></span>
+  </div>
+
+  <!-- DASHBOARD (masqué avant connexion) -->
+  <div id="dashboard" style="display:none">
+
+    <!-- KPIs -->
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-label">Sessions</div><div class="kpi-value green" id="kpi-sessions">0</div><div class="kpi-sub">sessions uniques</div></div>
+      <div class="kpi"><div class="kpi-label">Page Views</div><div class="kpi-value" id="kpi-pv">0</div><div class="kpi-sub">vues totales</div></div>
+      <div class="kpi"><div class="kpi-label">Événements</div><div class="kpi-value" id="kpi-events">0</div><div class="kpi-sub">events trackés</div></div>
+      <div class="kpi"><div class="kpi-label">Erreurs</div><div class="kpi-value red" id="kpi-errors">0</div><div class="kpi-sub">erreurs captées</div></div>
+      <div class="kpi"><div class="kpi-label">Taux d'erreur</div><div class="kpi-value yellow" id="kpi-errrate">0%</div><div class="kpi-sub">erreurs / sessions</div></div>
+      <div class="kpi"><div class="kpi-label">Batches reçus</div><div class="kpi-value" id="kpi-batches">0</div><div class="kpi-sub">docs Firestore lus</div></div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="charts-row">
+      <div class="card">
+        <h3>📈 Activité dans le temps</h3>
+        <canvas id="chart-activity"></canvas>
+      </div>
+      <div class="card">
+        <h3>🥧 Répartition des types</h3>
+        <canvas id="chart-types"></canvas>
+      </div>
+    </div>
+
+    <!-- PERF WEB VITALS -->
+    <div class="card" style="margin-bottom:24px">
+      <h3>⚡ Web Vitals (dernières valeurs)</h3>
+      <div class="perf-row" id="perf-row">
+        <div class="perf-card"><div class="perf-label">LCP</div><div class="perf-value" id="p-LCP">–</div></div>
+        <div class="perf-card"><div class="perf-label">FID</div><div class="perf-value" id="p-FID">–</div></div>
+        <div class="perf-card"><div class="perf-label">CLS</div><div class="perf-value" id="p-CLS">–</div></div>
+        <div class="perf-card"><div class="perf-label">INP</div><div class="perf-value" id="p-INP">–</div></div>
+        <div class="perf-card"><div class="perf-label">Durée moy.</div><div class="perf-value" id="p-dur">–</div></div>
+      </div>
+    </div>
+
+    <!-- ERREURS RÉCENTES -->
+    <div class="card" style="margin-bottom:24px">
+      <h3>🚨 Erreurs récentes</h3>
+      <div class="errors-grid" id="errors-grid"><div style="color:var(--muted);font-size:.85rem">Aucune erreur 🎉</div></div>
+    </div>
+
+    <!-- EVENTS TABLE -->
+    <div class="table-card">
+      <div class="table-header">
+        <h3>📋 Flux d'événements</h3>
+        <div class="filter-btns">
+          <button class="fbtn active" onclick="setFilter('all',this)">Tous</button>
+          <button class="fbtn" onclick="setFilter('page_view',this)">Pages</button>
+          <button class="fbtn" onclick="setFilter('event',this)">Events</button>
+          <button class="fbtn" onclick="setFilter('error',this)">Erreurs</button>
+          <button class="fbtn" onclick="setFilter('perf',this)">Perf</button>
+        </div>
+      </div>
+      <div id="loading"><div class="spinner"></div> Chargement…</div>
+      <table id="events-table" style="display:none">
+        <thead><tr><th>Type</th><th>Détail</th><th>URL</th><th>Session</th><th>Temps</th></tr></thead>
+        <tbody id="events-body"></tbody>
+      </table>
+      <div id="empty-state" style="display:none">Aucun événement trouvé</div>
+    </div>
+
+    <!-- SDK SNIPPET -->
+    <div class="card" style="margin-top:24px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <h3 style="margin:0">🔧 Intégrer le SDK</h3>
+        <button id="snippet-toggle" onclick="toggleSnippet()">Afficher le code</button>
+      </div>
+      <div id="snippet-box">
+        <pre id="sdk-snippet"></pre>
+        <button class="copy-btn" onclick="copySnippet()">📋 Copier</button>
+      </div>
+    </div>
+
+  </div><!-- /dashboard -->
+</main>
+
+<!-- Firebase v10 (CDN modules compat) -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getFirestore, collection, query, orderBy, limit,
+    onSnapshot, serverTimestamp, addDoc
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // Exporter pour le SDK externe
+  window.__firestore_exports__ = { collection, addDoc, serverTimestamp };
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  let db, unsubscribe;
+  let allBatches = [];
+  let activeFilter = "all";
+  let activeApp = "";
+
+  // Charts
+  let chartActivity, chartTypes;
+
+  window.connectFirebase = function () {
+    const apiKey      = document.getElementById("cfg-apiKey").value.trim();
+    const authDomain  = document.getElementById("cfg-authDomain").value.trim();
+    const projectId   = document.getElementById("cfg-projectId").value.trim();
+    const appId       = document.getElementById("cfg-appId").value.trim();
+
+    if (!apiKey || !projectId) {
+      setStatus("⚠️ API Key et Project ID requis", "var(--warn)");
+      return;
+    }
+
+    // Sauvegarder config
+    localStorage.setItem("__telemetry_cfg__", JSON.stringify({ apiKey, authDomain, projectId, appId }));
+
+    try {
+      const firebaseApp = initializeApp({ apiKey, authDomain, projectId, appId }, "dashboard_" + Date.now());
+      db = getFirestore(firebaseApp);
+      setStatus("✅ Connecté à " + projectId, "var(--accent2)");
+      document.getElementById("config-panel").style.display = "none";
+      document.getElementById("dashboard").style.display = "block";
+      initCharts();
+      subscribeData();
+      updateSnippet({ apiKey, authDomain, projectId, appId });
+    } catch (e) {
+      setStatus("❌ " + e.message, "var(--danger)");
+    }
+  };
+
+  function setStatus(msg, color) {
+    const el = document.getElementById("conn-status");
+    el.textContent = msg;
+    el.style.color = color;
+  }
+
+  // ── Souscription Firestore ────────────────────────────────────────────────
+  // Lecture des 200 derniers batches — économique : 1 query temps réel
+  function subscribeData() {
+    if (unsubscribe) unsubscribe();
+    const q = query(collection(db, "telemetry_batches"), orderBy("ts", "desc"), limit(200));
+    unsubscribe = onSnapshot(q, (snap) => {
+      allBatches = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      refreshDashboard();
+    }, err => {
+      setStatus("❌ Firestore: " + err.message, "var(--danger)");
+    });
+  }
+
+  // ── Refresh complet ───────────────────────────────────────────────────────
+  function refreshDashboard() {
+    const batches = activeApp ? allBatches.filter(b => b.app === activeApp) : allBatches;
+
+    // Mise à jour sélecteur d'apps
+    const apps = [...new Set(allBatches.map(b => b.app).filter(Boolean))];
+    const sel = document.getElementById("app-selector");
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">Toutes les apps</option>' +
+      apps.map(a => `<option value="${a}" ${a===prev?"selected":""}>${a}</option>`).join("");
+
+    // Aplatir tous les events
+    const events = batches.flatMap(b => (b.events || []).map(e => ({
+      ...e,
+      session: b.session,
+      app: b.app,
+      batchTs: b.ts?.seconds ? new Date(b.ts.seconds * 1000) : new Date(),
+    })));
+
+    // KPIs
+    const sessions = new Set(batches.map(b => b.session)).size;
+    const pvs    = events.filter(e => e.type === "page_view").length;
+    const evts   = events.filter(e => e.type === "event").length;
+    const errors = events.filter(e => e.type === "error").length;
+    const errRate = sessions ? Math.round(errors / sessions * 100) / 100 : 0;
+
+    document.getElementById("kpi-sessions").textContent = sessions;
+    document.getElementById("kpi-pv").textContent = pvs;
+    document.getElementById("kpi-events").textContent = evts;
+    document.getElementById("kpi-errors").textContent = errors;
+    document.getElementById("kpi-errrate").textContent = errRate + "%";
+    document.getElementById("kpi-batches").textContent = batches.length;
+
+    updateCharts(events, batches);
+    updatePerf(events);
+    updateErrors(events);
+    updateTable(events);
+  }
+
+  // ── Charts ────────────────────────────────────────────────────────────────
+  function initCharts() {
+    const actCtx  = document.getElementById("chart-activity").getContext("2d");
+    const typeCtx = document.getElementById("chart-types").getContext("2d");
+
+    chartActivity = new Chart(actCtx, {
+      type: "line",
+      data: { labels: [], datasets: [
+        { label: "Page Views", data: [], borderColor: "#6c63ff", backgroundColor: "rgba(108,99,255,.12)", tension: .4, fill: true },
+        { label: "Events",     data: [], borderColor: "#00d4aa", backgroundColor: "rgba(0,212,170,.08)", tension: .4, fill: true },
+        { label: "Erreurs",    data: [], borderColor: "#ff4f4f", backgroundColor: "rgba(255,79,79,.08)", tension: .4, fill: true },
+      ]},
+      options: { plugins: { legend: { labels: { color: "#8892a4", font: { size: 11 } } } }, scales: {
+        x: { ticks: { color: "#8892a4", maxTicksLimit: 8 }, grid: { color: "rgba(255,255,255,.05)" } },
+        y: { ticks: { color: "#8892a4" }, grid: { color: "rgba(255,255,255,.05)" }, beginAtZero: true },
+      }, animation: { duration: 300 } }
+    });
+
+    chartTypes = new Chart(typeCtx, {
+      type: "doughnut",
+      data: { labels: ["Page Views","Events","Erreurs","Perf","Exits"], datasets: [{
+        data: [0,0,0,0,0],
+        backgroundColor: ["#6c63ff","#00d4aa","#ff4f4f","#ffb347","#4a5568"],
+        borderWidth: 0,
+      }]},
+      options: { plugins: { legend: { labels: { color: "#8892a4", font: { size: 11 }, padding: 12 } } }, cutout: "65%", animation: { duration: 300 } }
+    });
+  }
+
+  function updateCharts(events, batches) {
+    // Grouper par heure (12 dernières heures)
+    const now = Date.now();
+    const hours = Array.from({ length: 12 }, (_, i) => {
+      const h = new Date(now - (11 - i) * 3600000);
+      return { label: h.getHours() + "h", start: h.getTime(), end: h.getTime() + 3600000 };
+    });
+
+    const pvByH   = hours.map(h => events.filter(e => e.type === "page_view" && e.ts >= h.start && e.ts < h.end).length);
+    const evtByH  = hours.map(h => events.filter(e => e.type === "event"    && e.ts >= h.start && e.ts < h.end).length);
+    const errByH  = hours.map(h => events.filter(e => e.type === "error"    && e.ts >= h.start && e.ts < h.end).length);
+
+    chartActivity.data.labels                  = hours.map(h => h.label);
+    chartActivity.data.datasets[0].data        = pvByH;
+    chartActivity.data.datasets[1].data        = evtByH;
+    chartActivity.data.datasets[2].data        = errByH;
+    chartActivity.update("none");
+
+    const counts = ["page_view","event","error","perf","page_exit"].map(t => events.filter(e => e.type === t).length);
+    chartTypes.data.datasets[0].data = counts;
+    chartTypes.update("none");
+  }
+
+  // ── Perf ──────────────────────────────────────────────────────────────────
+  function updatePerf(events) {
+    const perfEvents = events.filter(e => e.type === "perf");
+    const vitals = ["LCP","FID","CLS","INP"];
+    vitals.forEach(name => {
+      const vals = perfEvents.filter(e => e.name === name).map(e => e.value);
+      if (!vals.length) return;
+      const avg = vals.reduce((a,b)=>a+b,0)/vals.length;
+      const el = document.getElementById("p-" + name);
+      el.textContent = name === "CLS" ? avg.toFixed(3) : Math.round(avg) + "ms";
+      el.className = "perf-value " + perfRating(name, avg);
+    });
+    // Durée moy page
+    const exits = events.filter(e => e.type === "page_exit" && e.duration);
+    if (exits.length) {
+      const avgDur = exits.reduce((a,b)=>a+b.duration,0)/exits.length;
+      document.getElementById("p-dur").textContent = Math.round(avgDur/1000) + "s";
+    }
+  }
+
+  function perfRating(name, val) {
+    if (name==="LCP") return val<2500?"good":val<4000?"needs-improvement":"poor";
+    if (name==="FID"||name==="INP") return val<100?"good":val<300?"needs-improvement":"poor";
+    if (name==="CLS") return val<0.1?"good":val<0.25?"needs-improvement":"poor";
+    return "";
+  }
+
+  // ── Erreurs ───────────────────────────────────────────────────────────────
+  function updateErrors(events) {
+    const errors = events.filter(e => e.type === "error").slice(0, 6);
+    const grid = document.getElementById("errors-grid");
+    if (!errors.length) {
+      grid.innerHTML = '<div style="color:var(--muted);font-size:.85rem">Aucune erreur 🎉</div>';
+      return;
+    }
+    grid.innerHTML = errors.map(e => `
+      <div class="error-item">
+        <div class="error-msg">${esc(e.message)}</div>
+        <div class="error-meta">${esc(e.source||"")} ${e.line?'L'+e.line:""} — ${timeAgo(e.ts)}</div>
+      </div>`).join("");
+  }
+
+  // ── Table events ──────────────────────────────────────────────────────────
+  window.setFilter = function(f, btn) {
+    activeFilter = f;
+    document.querySelectorAll(".fbtn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    refreshTable(activeFilter);
+  };
+
+  function updateTable(events) {
+    window.__all_events__ = events;
+    refreshTable(activeFilter);
+  }
+
+  function refreshTable(filter) {
+    const events = (window.__all_events__ || []);
+    const filtered = filter === "all" ? events : events.filter(e => e.type === filter);
+    const loading = document.getElementById("loading");
+    const table   = document.getElementById("events-table");
+    const empty   = document.getElementById("empty-state");
+    const body    = document.getElementById("events-body");
+
+    loading.style.display = "none";
+    if (!filtered.length) { table.style.display="none"; empty.style.display="block"; return; }
+    empty.style.display = "none";
+    table.style.display = "table";
+
+    body.innerHTML = filtered.slice(0, 100).map(e => {
+      const detail = e.type==="event" ? e.name :
+                     e.type==="error" ? e.message?.slice(0,60) :
+                     e.type==="perf"  ? `${e.name}: ${e.value}${e.unit||"ms"}` :
+                     e.title || e.type;
+      return `<tr>
+        <td><span class="type-badge t-${e.type}">${e.type}</span></td>
+        <td>${esc(detail||"–")}</td>
+        <td class="url-cell" title="${esc(e.url||"")}">${esc(shortUrl(e.url))}</td>
+        <td style="color:var(--muted);font-size:.75rem">${(e.session||"").slice(0,8)}</td>
+        <td style="color:var(--muted);font-size:.75rem;white-space:nowrap">${timeAgo(e.ts)}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  // ── App filter ────────────────────────────────────────────────────────────
+  document.getElementById("app-selector").addEventListener("change", function() {
+    activeApp = this.value;
+    refreshDashboard();
+  });
+
+  // ── Snippet ───────────────────────────────────────────────────────────────
+  function updateSnippet(cfg) {
+    const origin = location.origin;
+    document.getElementById("sdk-snippet").textContent =
+`<!-- Telemetry SDK — coller avant </body> -->
+<script src="${origin}/sdk.js"><\/script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, addDoc, serverTimestamp }
+    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  window.__firestore_exports__ = { collection, addDoc, serverTimestamp };
+
+  const app = initializeApp({
+    apiKey:     "${cfg.apiKey}",
+    authDomain: "${cfg.authDomain}",
+    projectId:  "${cfg.projectId}",
+    appId:      "${cfg.appId}"
+  });
+
+  Telemetry.init({
+    appName: "mon-app",      // ← changer
+    debug: false,
+  }, getFirestore(app));
+
+  Telemetry.trackWebVitals(); // Core Web Vitals automatiques
+<\/script>`;
+  }
+
+  window.toggleSnippet = function() {
+    const box = document.getElementById("snippet-box");
+    const btn = document.getElementById("snippet-toggle");
+    const visible = box.style.display !== "none";
+    box.style.display = visible ? "none" : "block";
+    btn.textContent = visible ? "Afficher le code" : "Masquer le code";
+  };
+  window.copySnippet = function() {
+    navigator.clipboard.writeText(document.getElementById("sdk-snippet").textContent);
+    const btn = event.target;
+    btn.textContent = "✅ Copié !";
+    setTimeout(() => btn.textContent = "📋 Copier", 1800);
+  };
+
+  // ── Utilitaires ───────────────────────────────────────────────────────────
+  function esc(s) { return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function shortUrl(u) {
+    if (!u) return "–";
+    try { return new URL(u).pathname || "/"; } catch { return u.slice(0,40); }
+  }
+  function timeAgo(ts) {
+    if (!ts) return "–";
+    const s = Math.round((Date.now() - ts) / 1000);
+    if (s < 60) return s + "s";
+    if (s < 3600) return Math.round(s/60) + "m";
+    return Math.round(s/3600) + "h";
+  }
+
+  // ── Auto-restore config ───────────────────────────────────────────────────
+  const saved = localStorage.getItem("__telemetry_cfg__");
+  if (saved) {
+    try {
+      const c = JSON.parse(saved);
+      document.getElementById("cfg-apiKey").value     = c.apiKey || "";
+      document.getElementById("cfg-authDomain").value = c.authDomain || "";
+      document.getElementById("cfg-projectId").value  = c.projectId || "";
+      document.getElementById("cfg-appId").value      = c.appId || "";
+    } catch {}
+  }
+</script>
+</body>
+</html>
