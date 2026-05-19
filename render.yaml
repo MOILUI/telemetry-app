@@ -8,7 +8,6 @@ services:
     startCommand: python server.py
     healthCheckPath: /api/health
     envVars:
-      - key: PORT
-        generateValue: true
       - key: PYTHON_VERSION
-        value: 3.11.0
+        value: "3.11.0"
+
