@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: telemetry-core
+    runtime: python
+    region: frankfurt
+    plan: free
+    buildCommand: ""
+    startCommand: python server.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: 3.11.0
